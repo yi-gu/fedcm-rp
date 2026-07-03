@@ -1,0 +1,20 @@
+{
+  "name": "fedcm-rp-sample",
+  "version": "1.0.0",
+  "description": "Sample Relying Party (RP) web app for testing Sign in with Google FedCM (Federated Credential Management) OneTap prompt.",
+  "main": "server.js",
+  "scripts": {
+    "start": "python3 -m http.server 8080 --bind 127.0.0.1",
+    "start:node": "node server.js",
+    "dev": "python3 -m http.server 8080 --bind 127.0.0.1"
+  },
+  "keywords": [
+    "fedcm",
+    "google-identity",
+    "onetap",
+    "authentication",
+    "relying-party"
+  ],
+  "author": "",
+  "license": "ISC"
+}
