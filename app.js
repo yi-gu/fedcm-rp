@@ -170,6 +170,8 @@
     const providers = [];
 
     // 1. Add Google IdP Config if enabled
+    // Note: Google Identity Services SDK does not yet provide a getProviderConfig() helper method,
+    // so the Google provider object is constructed manually.
     if ((filterIdp === 'all' || filterIdp === 'google') && includeGoogleToggle.checked) {
       providers.push({
         configURL: 'https://accounts.google.com/gsi/fedcm.json',
@@ -178,11 +180,30 @@
     }
 
     // 2. Add Meta (Facebook) IdP Config if enabled
+    // Meta JS SDK provides FB.FedCM.getProviderConfig() to dynamically retrieve Meta's provider config
     if ((filterIdp === 'all' || filterIdp === 'meta') && includeMetaToggle.checked) {
-      providers.push({
-        configURL: 'https://www.facebook.com/fed_cm/config.json',
-        clientId: DEFAULT_META_APP_ID
-      });
+      let metaConfig;
+      if (typeof FB !== 'undefined' && FB.FedCM && typeof FB.FedCM.getProviderConfig === 'function') {
+        try {
+          metaConfig = FB.FedCM.getProviderConfig({ clientId: DEFAULT_META_APP_ID });
+          if (!metaConfig.clientId) {
+            metaConfig.clientId = DEFAULT_META_APP_ID;
+          }
+          logEvent('INFO', 'Obtained Facebook FedCM config via FB.FedCM.getProviderConfig({ clientId: "fake_client_id" })');
+        } catch (e) {
+          logEvent('WARN', `FB.FedCM.getProviderConfig() error: ${e.message}. Using fallback.`);
+          metaConfig = {
+            configURL: 'https://www.facebook.com/fed_cm/config.json',
+            clientId: DEFAULT_META_APP_ID
+          };
+        }
+      } else {
+        metaConfig = {
+          configURL: 'https://www.facebook.com/fed_cm/config.json',
+          clientId: DEFAULT_META_APP_ID
+        };
+      }
+      providers.push(metaConfig);
     }
 
     if (providers.length === 0) {
