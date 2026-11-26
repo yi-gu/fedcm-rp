@@ -6,8 +6,8 @@
 (function () {
   'use strict';
 
-  // Fixed Client ID placeholders for local RP demo
-  const DEFAULT_GOOGLE_CLIENT_ID = 'fake_client_id';
+  // Google OAuth client ID registered for this demo; the Meta (Facebook) App ID is still a placeholder
+  const DEFAULT_GOOGLE_CLIENT_ID = '205557205137-p4t7508ugj8b98fj3o38f8s4d1srsunj.apps.googleusercontent.com';
   const DEFAULT_META_APP_ID = 'fake_client_id';
   // Sequential FedCM calls: delay between the Google call and the Meta (Facebook) call
   const SEQUENTIAL_CALLS_DELAY_MS = 5000;

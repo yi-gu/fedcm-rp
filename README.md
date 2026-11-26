@@ -10,7 +10,7 @@ This repository contains a sample Relying Party (RP) login page that integrates 
 - 🎯 **FedCM Active Mode (`mode: "active"`)**: When users click the **"Sign in with Google"** or **"Continue with Facebook"** buttons, FedCM is called with `mode: "active"` to trigger the modal user-initiated login flow.
 - 🛑 **Abort Signal Support**: Includes an **Abort Request** button that uses `AbortController.abort()` to programmatically cancel active FedCM prompts.
 - 🌐 **Meta (Facebook) FedCM Endpoint**: Uses `https://www.facebook.com/fed_cm/config.json` as the Facebook FedCM provider configuration URL.
-- 🎛️ **Multi-IdP Controls**: Configure Google Client ID and Meta App ID independently (default: `"fake_client_id"`), or toggle individual IdPs to test single vs. multi-provider prompt UIs.
+- 🎛️ **Multi-IdP Controls**: Uses the demo's registered Google client ID and a placeholder Meta App ID (`"fake_client_id"`); toggle individual IdPs to test single vs. multi-provider prompt UIs.
 - 📊 **Realtime Output Console**: Monitors single FedCM invocation, provider routing based on `credential.configURL`, token parsing, and prompt lifetime events.
 
 ---
