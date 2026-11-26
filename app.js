@@ -19,7 +19,7 @@
   const triggerSequentialCallsBtn = document.getElementById('triggerSequentialCallsBtn');
   const abortPromptBtn = document.getElementById('abortPromptBtn');
   
-  const googleBtn = document.getElementById('googleBtn');
+  const googleBtnContainer = document.getElementById('googleBtnContainer');
   const fbLoginBtn = document.getElementById('fbLoginBtn');
   
   const statusBadge = document.getElementById('statusBadge');
@@ -42,8 +42,9 @@
   const userSub = document.getElementById('userSub');
   const signOutBtn = document.getElementById('signOutBtn');
 
-  // One `AbortController` per outstanding FedCM request. Sequential FedCM calls
-  // can have two outstanding requests at the same time.
+  // One `AbortController` per outstanding `navigator.credentials.get()` call made
+  // by this page (not by the SDKs). The second of the sequential FedCM calls
+  // doesn't abort the others, so there can be several.
   const activeAbortControllers = new Set();
   // Sequential FedCM calls: pending timer of the Meta (Facebook) call
   let sequentialCallsTimer = null;
@@ -159,11 +160,30 @@
   }
 
   /**
-   * Abort All Outstanding FedCM Requests
+   * Abort All Outstanding `navigator.credentials.get()` Calls Made by This Page
    */
   function abortActiveRequests(reason) {
     activeAbortControllers.forEach(controller => controller.abort(reason));
     activeAbortControllers.clear();
+  }
+
+  /**
+   * Abort Outstanding `navigator.credentials.get()` Calls Before a New Request
+   */
+  function abortPreviousRequests() {
+    if (activeAbortControllers.size > 0) {
+      logEvent('INFO', 'Cancelling previous active FedCM AbortController');
+      abortActiveRequests('New request initiated');
+    }
+  }
+
+  /**
+   * Cancel the Google One Tap Prompt, If It's Showing
+   */
+  function cancelGoogleOneTap() {
+    if (isGoogleReady) {
+      google.accounts.id.cancel();
+    }
   }
 
   /**
@@ -177,9 +197,9 @@
 
     // Cancel any ongoing FedCM request, unless the caller keeps it outstanding
     // (the second of the sequential FedCM calls)
-    if (abortPrevious && activeAbortControllers.size > 0) {
-      logEvent('INFO', 'Cancelling previous active FedCM AbortController');
-      abortActiveRequests('New request initiated');
+    if (abortPrevious) {
+      abortPreviousRequests();
+      cancelGoogleOneTap();
     }
 
     const providers = [];
@@ -287,6 +307,51 @@
   }
 
   /**
+   * Google One Tap via the GIS SDK (Passive Mode FedCM)
+   */
+  function promptGoogleOneTap() {
+    if (!isGoogleReady) {
+      logEvent('WARN', 'Google Identity Services SDK is not ready yet');
+      return;
+    }
+    abortPreviousRequests();
+
+    logEvent('FEDCM', 'Calling google.accounts.id.prompt() (Passive Mode FedCM via the GIS SDK)...');
+    setStatus('Google One Tap...', 'pending');
+    google.accounts.id.prompt((notification) => {
+      // With FedCM, GIS doesn't report why the prompt was skipped.
+      if (notification.isSkippedMoment()) {
+        logEvent('WARN', 'Google One Tap skipped');
+        setStatus('Ready', 'active');
+      } else if (notification.isDismissedMoment()) {
+        logEvent('INFO', `Google One Tap dismissed (reason: "${notification.getDismissedReason()}")`);
+      }
+    });
+  }
+
+  /**
+   * Render the "Sign in with Google" Button via the GIS SDK (Active Mode FedCM)
+   */
+  function renderGoogleButton() {
+    const options = {
+      type: 'standard',
+      theme: document.body.getAttribute('data-theme') === 'light' ? 'outline' : 'filled_black',
+      size: 'large',
+      text: 'signin_with',
+      click_listener: () => {
+        logEvent('INFO', 'User clicked "Sign in with Google" button -> GIS SDK triggers Active Mode FedCM');
+        abortPreviousRequests();
+      }
+    };
+    // Match the width of the Facebook button. GIS caps the button width at 400px.
+    if (googleBtnContainer.clientWidth > 0) {
+      options.width = Math.min(googleBtnContainer.clientWidth, 400);
+    }
+    googleBtnContainer.replaceChildren();
+    google.accounts.id.renderButton(googleBtnContainer, options);
+  }
+
+  /**
    * Initialize Google Identity Services SDK
    */
   function initGoogleSdk() {
@@ -299,9 +364,14 @@
     try {
       google.accounts.id.initialize({
         client_id: DEFAULT_GOOGLE_CLIENT_ID,
-        callback: (resp) => handleGoogleCredential(resp.credential, 'https://accounts.google.com/gsi/fedcm.json'),
-        use_fedcm_for_prompt: true
+        callback: (resp) => {
+          logEvent('INFO', `GIS SDK returned a credential (select_by: "${resp.select_by}")`);
+          handleGoogleCredential(resp.credential, 'https://accounts.google.com/gsi/fedcm.json');
+        },
+        use_fedcm_for_prompt: true,
+        use_fedcm_for_button: true
       });
+      renderGoogleButton();
 
       isGoogleReady = true;
       logEvent('SUCCESS', 'Google SDK Initialized');
@@ -348,13 +418,7 @@
 
   // --- Event Listeners ---
 
-  // "Sign in with Google" Active Mode Button
-  if (googleBtn) {
-    googleBtn.addEventListener('click', () => {
-      logEvent('INFO', 'User clicked "Sign in with Google" button -> Triggering Active Mode FedCM');
-      triggerMultiIdpPrompt('google', 'active');
-    });
-  }
+  // "Sign in with Google" Active Mode Button: rendered by the GIS SDK, see `renderGoogleButton()`
 
   // "Continue with Facebook" Active Mode Button
   if (fbLoginBtn) {
@@ -373,19 +437,19 @@
   triggerSequentialCallsBtn.addEventListener('click', () => {
     // Restart the sequence if the button is clicked again before the Meta call
     clearTimeout(sequentialCallsTimer);
-    logEvent('INFO', `User clicked "Trigger sequential FedCM Calls" button -> Triggering Passive Mode FedCM with Google now and with Meta (Facebook) in ${SEQUENTIAL_CALLS_DELAY_MS / 1000}s`);
-    triggerMultiIdpPrompt('google', 'passive');
+    logEvent('INFO', `User clicked "Trigger sequential FedCM Calls" button -> Google One Tap now and Passive Mode FedCM with Meta (Facebook) in ${SEQUENTIAL_CALLS_DELAY_MS / 1000}s`);
+    promptGoogleOneTap();
     sequentialCallsTimer = setTimeout(() => {
       sequentialCallsTimer = null;
-      logEvent('INFO', `Sequential FedCM calls -> Triggering Passive Mode FedCM with Meta (Facebook) (outstanding FedCM requests: ${activeAbortControllers.size})`);
-      // Keep the Google request outstanding, so that both requests overlap
+      logEvent('INFO', 'Sequential FedCM calls -> Triggering Passive Mode FedCM with Meta (Facebook)');
+      // Keep the Google One Tap prompt outstanding, so that both requests overlap
       triggerMultiIdpPrompt('meta', 'passive', /* abortPrevious= */ false);
     }, SEQUENTIAL_CALLS_DELAY_MS);
   });
 
   // Single IdP Triggers (Passive Mode)
   triggerGoogleOnlyBtn.addEventListener('click', () => {
-    triggerMultiIdpPrompt('google', 'passive');
+    promptGoogleOneTap();
   });
 
   triggerMetaOnlyBtn.addEventListener('click', () => {
@@ -403,10 +467,12 @@
       if (activeAbortControllers.size > 0) {
         logEvent('WARN', 'Aborting active FedCM prompt via AbortController signal...');
         abortActiveRequests('User clicked Abort button');
-        setStatus('Aborted', 'error');
       } else {
-        logEvent('INFO', 'No active FedCM request to abort');
+        logEvent('INFO', 'No active navigator.credentials.get() request to abort');
       }
+      // The One Tap prompt callback logs the dismissal, if the prompt was showing.
+      cancelGoogleOneTap();
+      setStatus('Aborted', 'error');
     });
   }
 
@@ -433,7 +499,10 @@
     const nextTheme = currentTheme === 'dark' ? 'light' : 'dark';
     document.body.setAttribute('data-theme', nextTheme);
     logEvent('INFO', `Switched theme to ${nextTheme} mode`);
-    initGoogleSdk();
+    // Match the "Sign in with Google" button to the new theme
+    if (isGoogleReady) {
+      renderGoogleButton();
+    }
   });
 
   // Page Load

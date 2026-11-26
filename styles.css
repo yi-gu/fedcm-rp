@@ -352,41 +352,11 @@ body {
   margin-top: 0.5rem;
 }
 
-/* Google SDK Custom Button (Active Mode) */
-.google-sdk-btn {
-  background-color: rgba(255, 255, 255, 0.06);
-  color: var(--text-primary);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  padding: 0.6rem 1rem;
-  font-family: var(--font-sans);
-  font-size: 0.875rem;
-  font-weight: 500;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.65rem;
-  cursor: pointer;
-  transition: var(--transition);
-  height: 44px;
+/* Container of the "Sign in with Google" button rendered by the GIS SDK (Active Mode) */
+.google-btn-container {
   width: 100%;
-}
-
-.google-sdk-btn:hover {
-  background-color: rgba(255, 255, 255, 0.12);
-  border-color: rgba(255, 255, 255, 0.25);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-}
-
-[data-theme="light"] .google-sdk-btn {
-  background-color: #ffffff;
-  color: #1f1f1f;
-  border: 1px solid #747775;
-}
-
-[data-theme="light"] .google-sdk-btn:hover {
-  background-color: #f8f9fa;
-  border-color: #5e615e;
+  display: flex;
+  justify-content: center;
 }
 
 /* Facebook SDK Custom Button */

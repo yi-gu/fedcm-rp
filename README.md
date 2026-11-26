@@ -7,7 +7,7 @@ This repository contains a sample Relying Party (RP) login page that integrates 
 ## Key Highlights
 
 - ⚡ **Single FedCM API Call with Multiple IdPs**: Executes a single `navigator.credentials.get({ identity: { providers: [...], mode: "active" }, signal: controller.signal })` call passing both Google and Meta IdP configuration objects.
-- 🎯 **FedCM Active Mode (`mode: "active"`)**: When users click the **"Sign in with Google"** or **"Continue with Facebook"** buttons, FedCM is called with `mode: "active"` to trigger the modal user-initiated login flow.
+- 🎯 **FedCM Active Mode (`mode: "active"`)**: The **"Sign in with Google"** button is rendered by the Google Identity Services SDK with `use_fedcm_for_button: true`, and **"Continue with Facebook"** calls FedCM with `mode: "active"`. Both trigger the modal user-initiated login flow.
 - 🛑 **Abort Signal Support**: Includes an **Abort Request** button that uses `AbortController.abort()` to programmatically cancel active FedCM prompts.
 - 🌐 **Meta (Facebook) FedCM Endpoint**: Uses `https://www.facebook.com/fed_cm/config.json` as the Facebook FedCM provider configuration URL.
 - 🎛️ **Multi-IdP Controls**: Uses the demo's registered Google client ID and a placeholder Meta App ID (`"fake_client_id"`); toggle individual IdPs to test single vs. multi-provider prompt UIs.
