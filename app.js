@@ -9,11 +9,14 @@
   // Fixed Client ID placeholders for local RP demo
   const DEFAULT_GOOGLE_CLIENT_ID = 'fake_client_id';
   const DEFAULT_META_APP_ID = 'fake_client_id';
+  // Sequential FedCM calls: delay between the Google call and the Meta (Facebook) call
+  const SEQUENTIAL_CALLS_DELAY_MS = 5000;
   
   // DOM Elements
   const triggerMultiIdpPromptBtn = document.getElementById('triggerMultiIdpPromptBtn');
   const triggerGoogleOnlyBtn = document.getElementById('triggerGoogleOnlyBtn');
   const triggerMetaOnlyBtn = document.getElementById('triggerMetaOnlyBtn');
+  const triggerSequentialCallsBtn = document.getElementById('triggerSequentialCallsBtn');
   const abortPromptBtn = document.getElementById('abortPromptBtn');
   
   const googleBtn = document.getElementById('googleBtn');
@@ -39,7 +42,11 @@
   const userSub = document.getElementById('userSub');
   const signOutBtn = document.getElementById('signOutBtn');
 
-  let activeAbortController = null;
+  // One `AbortController` per outstanding FedCM request. Sequential FedCM calls
+  // can have two outstanding requests at the same time.
+  const activeAbortControllers = new Set();
+  // Sequential FedCM calls: pending timer of the Meta (Facebook) call
+  let sequentialCallsTimer = null;
   let isGoogleReady = false;
   let isMetaReady = false;
 
@@ -152,20 +159,28 @@
   }
 
   /**
+   * Abort All Outstanding FedCM Requests
+   */
+  function abortActiveRequests(reason) {
+    activeAbortControllers.forEach(controller => controller.abort(reason));
+    activeAbortControllers.clear();
+  }
+
+  /**
    * SINGLE FedCM API Call (`navigator.credentials.get`) with Multiple IdPs
    */
-  async function triggerMultiIdpPrompt(filterIdp = 'all', mode = 'active') {
+  async function triggerMultiIdpPrompt(filterIdp = 'all', mode = 'active', abortPrevious = true) {
     if (!navigator.credentials || !navigator.credentials.get) {
       logEvent('WARN', 'Web Identity FedCM API (navigator.credentials.get) not supported in this browser.');
       return;
     }
 
-    // Cancel any ongoing FedCM request
-    if (activeAbortController) {
+    // Cancel any ongoing FedCM request, unless the caller keeps it outstanding
+    // (the second of the sequential FedCM calls)
+    if (abortPrevious && activeAbortControllers.size > 0) {
       logEvent('INFO', 'Cancelling previous active FedCM AbortController');
-      activeAbortController.abort('New request initiated');
+      abortActiveRequests('New request initiated');
     }
-    activeAbortController = new AbortController();
 
     const providers = [];
 
@@ -216,6 +231,9 @@
       logEvent('FEDCM', `  [IdP ${idx + 1}] configURL: "${p.configURL}", clientId: "${p.clientId}"`);
     });
 
+    const abortController = new AbortController();
+    activeAbortControllers.add(abortController);
+
     try {
       setStatus(`FedCM ${mode} mode...`, 'pending');
 
@@ -224,10 +242,10 @@
           providers: providers,
           mode: mode
         },
-        signal: activeAbortController.signal
+        signal: abortController.signal
       });
 
-      activeAbortController = null;
+      activeAbortControllers.delete(abortController);
 
       if (!credential) {
         logEvent('WARN', 'FedCM call returned null or was cancelled');
@@ -264,7 +282,7 @@
         logEvent('WARN', `FedCM Error (${mode} mode): ${err.name} - ${err.message}`);
         setStatus('Ready', 'active');
       }
-      activeAbortController = null;
+      activeAbortControllers.delete(abortController);
     }
   }
 
@@ -351,6 +369,20 @@
     triggerMultiIdpPrompt('all', 'passive');
   });
 
+  // Sequential FedCM Calls Trigger Button (Passive Mode): Google first, then Meta (Facebook) after a delay
+  triggerSequentialCallsBtn.addEventListener('click', () => {
+    // Restart the sequence if the button is clicked again before the Meta call
+    clearTimeout(sequentialCallsTimer);
+    logEvent('INFO', `User clicked "Trigger sequential FedCM Calls" button -> Triggering Passive Mode FedCM with Google now and with Meta (Facebook) in ${SEQUENTIAL_CALLS_DELAY_MS / 1000}s`);
+    triggerMultiIdpPrompt('google', 'passive');
+    sequentialCallsTimer = setTimeout(() => {
+      sequentialCallsTimer = null;
+      logEvent('INFO', `Sequential FedCM calls -> Triggering Passive Mode FedCM with Meta (Facebook) (outstanding FedCM requests: ${activeAbortControllers.size})`);
+      // Keep the Google request outstanding, so that both requests overlap
+      triggerMultiIdpPrompt('meta', 'passive', /* abortPrevious= */ false);
+    }, SEQUENTIAL_CALLS_DELAY_MS);
+  });
+
   // Single IdP Triggers (Passive Mode)
   triggerGoogleOnlyBtn.addEventListener('click', () => {
     triggerMultiIdpPrompt('google', 'passive');
@@ -363,10 +395,14 @@
   // Abort Prompt Button
   if (abortPromptBtn) {
     abortPromptBtn.addEventListener('click', () => {
-      if (activeAbortController) {
+      if (sequentialCallsTimer !== null) {
+        clearTimeout(sequentialCallsTimer);
+        sequentialCallsTimer = null;
+        logEvent('WARN', 'Cancelled the pending Meta (Facebook) call of the sequential FedCM calls');
+      }
+      if (activeAbortControllers.size > 0) {
         logEvent('WARN', 'Aborting active FedCM prompt via AbortController signal...');
-        activeAbortController.abort('User clicked Abort button');
-        activeAbortController = null;
+        abortActiveRequests('User clicked Abort button');
         setStatus('Aborted', 'error');
       } else {
         logEvent('INFO', 'No active FedCM request to abort');
@@ -405,11 +441,6 @@
     logEvent('INFO', 'Page loaded. Initializing SDKs...');
     initGoogleSdk();
     initMetaSdk();
-
-    // Trigger Single FedCM Call on page load (passive mode for initial prompt)
-    setTimeout(() => {
-      triggerMultiIdpPrompt('all', 'passive');
-    }, 1000);
   });
 
 })();

@@ -325,6 +325,23 @@ body {
   border-radius: var(--radius-md);
 }
 
+.action-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+/* Side by side with equal widths, stacked when the card is too narrow */
+.action-bar .btn {
+  flex: 1 1 240px;
+  text-align: center;
+}
+
+/* Keep the icon size when the button text wraps */
+.action-bar .btn svg {
+  flex-shrink: 0;
+}
+
 .button-group-row {
   display: flex;
   gap: 0.5rem;
